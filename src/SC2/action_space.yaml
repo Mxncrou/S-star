@@ -1,0 +1,71 @@
+# Slots 0 to 3 are None, STOP (3665), MOVE (3794), ATTACK (3674) and they are null when the unit cannot do it.
+# Slots 4 to 7 are ability_id and they are null when empty.
+
+# ---------------- Terran ----------------
+48:   [0, 3665, 3794, 3674, 380,  null, null, null] # Marine: 380 stim
+51:   [0, 3665, 3794, 3674, 253,  null, null, null] # Marauder: 253 stim
+49:   [0, 3665, 3794, 3674, 2588, null, null, null] # Reaper: 2588 KD8CHARGE
+50:   [0, 3665, 3794, 3674, 1628, 2714, 382,  383 ] # Ghost: 1628 EMP, 2714 snipe, 382 cloak, 383 uncloak
+53:   [0, 3665, 3794, 3674, 1998, null, null, null] # Hellion: 1998 morph
+484:  [0, 3665, 3794, 3674, 1978, null, null, null] # HellionTank: 1978 morph
+498:  [0, 3665, 3794, null, 2095, null, null, null] # WidowMine: 2095 burrow
+500:  [0, null, null, null, 2097, null, null, null] # WidowMineBurrowed: 2097 burrow up
+33:   [0, 3665, 3794, 3674, 388,  null, null, null] # SiegeTank: 388 morph
+32:   [0, 3665, null, 3674, 390,  null, null, null] # SiegeTankSieged: 390 morph
+692:  [0, 3665, 3794, 3674, 2350, null, null, null] # Cyclone: 2350 lockon
+52:   [0, 3665, 3794, 3674, 2362, null, null, null] # Thor: 2362 morph
+691:  [0, 3665, 3794, 3674, 2364, null, null, null] # ThorAP: 2364 morph
+35:   [0, 3665, 3794, 3674, 403,  null, null, null] # VikingFighter: 403 morph
+34:   [0, 3665, 3794, 3674, 405,  null, null, null] # VikingAssault: 405 morph
+54:   [0, 3665, 3794, null, 386,  2116, null, null] # Medivac: 386 heal, 2116 afterburners
+689:  [0, 3665, 3794, 3674, 2558, null, null, null] # Liberator: 2558 morph
+734:  [0, 3665, null, 3674, 2560, null, null, null] # LiberatorAG: 2560 morph
+56:   [0, 3665, 3794, null, 1764, 3753, 3747, null] # Raven: 1764 build autoturret, 3753 anti armor missile, 3747 interference matrix
+55:   [0, 3665, 3794, 3674, 392,  393,  null, null] # Banshee: 392 cloak, 393 uncloak
+57:   [0, 3665, 3794, 3674, 2358, 401,  null, null] # Battlecruiser: 2358 tactical jump, 401 yamato gun
+
+# ---------------- Protoss ----------------
+73:   [0, 3665, 3794, 3674, 1819, null, null, null] # Zealot: 1819 charge
+74:   [0, 3665, 3794, 3674, 1442, null, null, null] # Stalker: 1442 blink
+77:   [0, 3665, 3794, 3674, 76,   1526, null, null] # Sentry: 76 guardian shield, 1526 forcefield
+311:  [0, 3665, 3794, 3674, 2544, null, null, null] # Adept: 2544 phase
+801:  [0, 3665, 3794, 3674, 2596, null, null, null] # AdeptPhaseShift: 2596 cancel phase (not used as we dont control created sub units)
+75:   [0, 3665, 3794, 3674, 140,  1036, null, null] # HighTemplar: 140 feedback, 1036 psi storm, 1766 morph archon (not used)
+76:   [0, 3665, 3794, 3674, 2700, null, null, null] # DarkTemplar: 2700 shadow stride, 1766 morph archon (not used)
+141:  [0, 3665, 3794, 3674, null, null, null, null] # Archon
+82:   [0, 3665, 3794, null, 3741, null, null, null] # Observer: 3741 morph
+1911: [0, 3665, null, null, 3739, null, null, null] # ObserverSiegeMode: 3739 morph
+81:   [0, 3665, 3794, null, 1528, null, null, null] # WarpPrism: 1528 morph
+136:  [0, 3665, null, null, 1530, null, null, null] # WarpPrismPhasing: 1530 morph
+83:   [0, 3665, 3794, 3674, null, null, null, null] # Immortal
+4:    [0, 3665, 3794, 3674, null, null, null, null] # Colossus
+694:  [0, 3665, 3794, null, 2346, null, null, null] # Disruptor: 2346 purification nova
+733:  [0, 3665, 3794, null, null, null, null, null] # DisruptorPhased
+78:   [0, 3665, 3794, 3674, 173,  null, null, null] # Phoenix: 173 gravitation beam
+80:   [0, 3665, 3794, 3674, 2393, null, null, null] # VoidRay: 2393 prismatic alignment
+495:  [0, 3665, 3794, 3674, 2146, 2375, 2505, 2376] # Oracle: 2146 revelation, 2375 pulsarbeam, 2505 statistrap, 2376 pulsar beam off
+496:  [0, 3665, 3794, 3674, null, null, null, null] # Tempest
+79:   [0, 3665, 3794, 3674, null, null, null, null] # Carrier
+10:   [0, 3665, 3794, 3674, 142,  2244, 4124, null] # Mothership: 142 strategical massrecall, 2244 timewarp, 4124 cloak field
+
+# ---------------- Zerg ----------------
+# No burrow as in short battle scenario is doesnt make much sense.
+126:  [0, 3665, 3794, 3674, 1664, null, null, null] # Queen: 1664 transfusion
+105:  [0, 3665, 3794, 3674, null, null, null, null] # Zergling
+9:    [0, 3665, 3794, 3674, 42,   null, null, null] # Baneling: 42 explode
+110:  [0, 3665, 3794, 3674, null, null, null, null] # Roach
+688:  [0, 3665, 3794, 3674, 2338, null, null, null] # Ravager: 2338 corrosive bile
+107:  [0, 3665, 3794, 3674, 4109, null, null, null] # Hydralisk: 4109 frenzy
+502:  [0, 3665, 3794, null, null, null, null, null] # LurkerMP: 2108 burrow down
+111:  [0, 3665, 3794, null, 74,   4111, 249,  null] # Infestor: 74 fungal growth, 4111 amorphous armor cloud, 249 neural parasite
+494:  [0, 3665, 3794, null, 2704, null, null, null] # SwarmHostMP: 2704 spawn locust
+109:  [0, 3665, 3794, 3674, null, null, null, null] # Ultralisk
+106:  [0, 3665, 3794, null, null, null, null, null] # Overlord
+129:  [0, 3665, 3794, null, 181,  1825, 3743, null] # Overseer: 181 spawn changeling, 1825 contaminate, 3743 morph
+1912: [0, 3665, null, null, 181,  1825, 3745, null] # OverseerSiegeMode: 181 spawn changeling, 1825 contaminate, 3745 morph
+108:  [0, 3665, 3794, 3674, null, null, null, null] # Mutalisk
+112:  [0, 3665, 3794, 3674, 2324, null, null, null] # Corruptor: 2324 caustic spray
+114:  [0, 3665, 3794, 3674, null, null, null, null] # BroodLord
+289:  [0, 3665, 3794, 3674, null, null, null, null] # Broodling
+499:  [0, 3665, 3794, null, 2063, 2067, 2542, null] # Viper: 2063 blinding cloud, 2067 abduct, 2542 parasitic bomb
+12:   [0, 3665, 3794, null, null, null, null, null] # Changeling

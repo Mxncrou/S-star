@@ -128,7 +128,7 @@ class GammaStar(nn.Module):
         self.optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate, eps=1e-5)    
         self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer, T_max=self.n_updates)
 
-    def forward(self, observation, h_0, c_0, action=None):
+    def forward(self, observation, h_0, c_0, action=None, deterministic=False):
 
         # -------------------------     Observation     -------------------------
         tick            = observation["tick"]
@@ -139,16 +139,16 @@ class GammaStar(nn.Module):
         team      = observation["team"]
         adversary = observation["adversary"]
 
-        normalise = lambda v: torch.stack([v[..., 0]/72,        # x
-                                           v[..., 1]/56,      # y
+        normalise = lambda v: torch.stack([v[..., 0]/72,         # x
+                                           v[..., 1]/56,         # y
                                            v[..., 2]/16,         # z
                                            torch.cos(v[..., 3]), # cos of facing
                                            torch.sin(v[..., 3]), # sin of facing
                                            v[..., 4],            # radius
-                                           v[..., 5]/145,        # health 
-                                           v[..., 6]/145,        # max health 
-                                           v[..., 7]/80,         # shield
-                                           v[..., 8]/80,         # max shield
+                                           v[..., 5]/300,        # health 
+                                           v[..., 6]/300,        # max health 
+                                           v[..., 7]/200,        # shield
+                                           v[..., 8]/200,        # max shield
                                            v[..., 9]/4], dim=-1) # weapon cooldown          
 
         team_types       = team[..., 0].long()
@@ -177,25 +177,26 @@ class GammaStar(nn.Module):
         h_1, c_1     = self.lstm(self.core_MLP(informations), (h_0, c_0))
 
         # Pick an action, sampled as we use auto regressive head, or given when update replays it
-        action_policy   = Categorical(logits=self.action_head(h_1))
-        action          = action_policy.sample() if action is None else action
+        action_policy = Categorical(logits=self.action_head(h_1))
+        if action is None:
+            action = action_policy.sample() if not deterministic else action_policy.probs.argmax(-1)
         action          = self.actions_ids[action]
         embedded_action = self.action_embedding(action)
 
         # Pick our units
         selection_input  = torch.cat([embedded_action, team_rows.flatten(1), h_1], dim=-1)
         selection_policy = Bernoulli(logits=self.selection_head(self.selection_head_prepare(selection_input)).masked_fill(team_types == 0, -1e8))
-        selection        = selection_policy.sample()
+        selection        = selection_policy.sample() if not deterministic else (selection_policy.probs > 0.5).float()
 
         # Pick a target
         target_input  = torch.cat([embedded_action, adversary_rows.flatten(1), h_1], dim=-1)
         target_policy = Categorical(logits=self.target_head(self.target_head_prepare(target_input)).masked_fill(adversary_types == 0, -1e8))
-        target        = target_policy.sample()
+        target        = target_policy.sample() if not deterministic else target_policy.probs.argmax(-1)
 
         # Pick a point
         position_input  = self.position_head_prepare(target_input).view(-1, 4, self.latent_map_height, self.latent_map_width)
-        position_policy = Categorical(logits=self.position_head(torch.cat([position_input, cnned_map], dim=1)).flatten(1))
-        position        = position_policy.sample()
+        position_policy = Categorical(logits=self.position_head(torch.cat([position_input, cnned_map], dim=1)).flatten(1).masked_fill(map[:, 0].flatten(1) == 0, -1e8))
+        position        = position_policy.sample() if not deterministic else position_policy.probs.argmax(-1)
 
         # Value
         value = self.value_head(h_1).squeeze(-1)

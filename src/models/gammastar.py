@@ -1,7 +1,9 @@
 import numpy as np
 import torch
+from tensordict import TensorDict
 from torch import nn
 from torch.distributions import Bernoulli, Categorical
+from torchrl.data import LazyTensorStorage, ReplayBuffer
 
 from src.models.utils.building_blocks import CNN, MLP, InvertedCNN
 
@@ -101,27 +103,9 @@ class GammaStar(nn.Module):
         self.n_updates       = -(-self.n_steps // self.horizon)
 
         # Rollout
-        self.buffer = {
-            "tick":      np.zeros((horizon, 2, 1),                                           np.float32),
-            "map":       np.zeros((horizon, 2, 3, self.raw_map_height, self.raw_map_width),  np.float32),
-            "team":      np.zeros((horizon, 2, self.n_units, 11),                            np.float32),
-            "adversary": np.zeros((horizon, 2, self.n_units, 11),                            np.float32),
+        self.buffer = ReplayBuffer(storage=LazyTensorStorage(horizon))
 
-            "h_0":       np.zeros((horizon, 2, self.d3),                                     np.float32),
-            "c_0":       np.zeros((horizon, 2, self.d3),                                     np.float32),
-
-            "action":    np.zeros((horizon, 2),                                              np.int64),
-            "selection": np.zeros((horizon, 2, self.n_units),                                np.float32),
-            "target":    np.zeros((horizon, 2),                                              np.int64),
-            "position":  np.zeros((horizon, 2),                                              np.int64),
-
-            "log_prob":  np.zeros((horizon, 2),                                              np.float32),
-            "value":     np.zeros((horizon, 2),                                              np.float32),
-            "reward":    np.zeros((horizon, 2),                                              np.float32),
-            "done":      np.zeros((horizon, 2),                                              bool),
-        }
-        self.ptr    = 0
-
+        # Optimizer and scheduler
         self.optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate, eps=1e-5)    
         self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer, T_max=self.n_updates)
 
@@ -202,38 +186,24 @@ class GammaStar(nn.Module):
 
     @property
     def full(self):
-        return self.ptr == self.horizon
+        return len(self.buffer) == self.horizon
 
     def store(self, **transition):
-        # Store values and increase the pointer by one
-        for name, value in transition.items():
-            self.buffer[name][self.ptr] = value
-        self.ptr += 1
+        # Store one step for the 2 players
+        self.buffer.add(TensorDict(transition, batch_size=transition["done"].shape))
 
     def update(self, observation, h_0, c_0):
 
         # Get last value for the last observation
         with torch.no_grad():
             *_, last_value, _, _ = self(observation, h_0, c_0)
-        last_value = last_value.cpu().numpy()
 
-        # Turns an array into a list of sequences
-        seq = lambda x: torch.as_tensor(x).unflatten(0, (self.horizon // self.sequence_length, self.sequence_length)).transpose(1, 2).flatten(0, 1).to(self.device)
-
-        # Read the rollout from the buffer, all (T, P, ...)
-        tick        = self.buffer["tick"]
-        map         = self.buffer["map"]
-        team        = self.buffer["team"]
-        adversary   = self.buffer["adversary"]
-        action      = self.buffer["action"]
-        selection   = self.buffer["selection"]
-        target      = self.buffer["target"]
-        position    = self.buffer["position"]
-        log_probs   = self.buffer["log_prob"]
-        values      = self.buffer["value"]
-        next_values = np.concatenate([values[1:], last_value[None]]) # Shift value by one to get the next one, last one was computed
-        rewards     = self.buffer["reward"]
-        done        = self.buffer["done"]
+        # Read the rollout from the buffer
+        data        = self.buffer[...].to(self.device)
+        values      = data["value"]
+        next_values = torch.cat([values[1:], last_value[None]]) # Shift values by one to get the next one, last one was computed
+        rewards     = data["reward"]
+        done        = data["done"]
 
         # metrics will be used to construct diagrams
         metrics = {
@@ -256,27 +226,19 @@ class GammaStar(nn.Module):
         G = A + values
 
         # Make sequences
-        tick          = seq(tick)
-        map           = seq(map)
-        team          = seq(team)
-        adversary     = seq(adversary)
-        action        = seq(action)
-        selection     = seq(selection)
-        target        = seq(target)
-        position      = seq(position)
-        h0, c0        = seq(self.buffer["h_0"])[:, 0], seq(self.buffer["c_0"])[:, 0]
-        log_probs_old = seq(log_probs)
-        A             = seq(A)
-        G             = seq(G)
-        done          = seq(done)
+        data["A"], data["G"] = A, G
+        sequences = data.unflatten(0, (self.horizon // self.sequence_length, self.sequence_length)).transpose(1, 2).flatten(0, 1)
+        h0, c0    = sequences["h_0"][:, 0], sequences["c_0"][:, 0]
+        A, G      = sequences["A"], sequences["G"]
 
-        V_old              = seq(values)
+        V_old     = sequences["value"]
+
         explained_variance = (1 - (G - V_old).var() / G.var()).item()
 
         A = (A - A.mean()) / (A.std(correction=0) + 1e-8)
 
         for _ in range(self.epochs):
-            for i in torch.randperm(len(action), device=self.device).chunk(self.minibatches):
+            for i in torch.randperm(len(sequences), device=self.device).chunk(self.minibatches):
 
                 # Replay each sequence through the LSTM, step by step
                 h, c           = h0[i], c0[i]
@@ -285,20 +247,17 @@ class GammaStar(nn.Module):
                 acts, attacks, moves = [], [], []
 
                 for t in range(self.sequence_length):
-                    observation = {"tick"     : tick[i, t],
-                                   "map"      : map[i, t],
-                                   "team"     : team[i, t],
-                                   "adversary": adversary[i, t]}
+                    step = sequences[i, t]
                     
-                    new_action_policy, new_selection_policy, new_target_policy, new_position_policy, *_, v, h, c = self(observation, h, c, action[i, t])
-                    old_action, old_selection, old_targets, old_position = action[i, t], selection[i, t], target[i, t], position[i, t]
+                    new_action_policy, new_selection_policy, new_target_policy, new_position_policy, *_, v, h, c = self(step, h, c, step["action"])
+                    old_action, old_selection, old_targets, old_position = step["action"], step["selection"], step["target"], step["position"]
 
                     # Booleans to mask heads
                     act    = old_action > 0
                     acts.append(act)
-                    move   = action[i, t] == 2
+                    move   = old_action == 2
                     moves.append(move)
-                    attack = action[i, t] == 3
+                    attack = old_action == 3
                     attacks.append(attack)
 
                     # Self explanatory code, get the log_prob of past action under new policy, get entropy and new value
@@ -314,14 +273,14 @@ class GammaStar(nn.Module):
                     V.append(v)
 
                     # Wipe memory on new units
-                    not_done = ~done[i, t, None]
+                    not_done = ~step["done"][:, None]
                     h, c = h * not_done, c * not_done
 
                 log_prob, V, S = torch.stack(log_prob, 1), torch.stack(V, 1), torch.stack(S, 1)
 
                 # r_t(theta) doesnt work as variable names cannot have parenthesis
                 # we call it rho
-                log_rho = log_prob - log_probs_old[i]
+                log_rho = log_prob - sequences["log_prob"][i]
                 rho     = torch.exp(log_rho)
                 L_clip  = torch.min(rho * A[i], rho.clamp(1 - self.epsilon_clip, 1 + self.epsilon_clip) * A[i]).mean()
                 L_vf    = ((V - G[i]) ** 2).mean()
@@ -346,7 +305,7 @@ class GammaStar(nn.Module):
 
         learning_rate = self.scheduler.get_last_lr()[0]
         self.scheduler.step()
-        self.ptr = 0
+        self.buffer.empty()
         return {name: np.nanmean(scalar) for name, scalar in metrics.items()} | {
             "learning/learning rate"     : learning_rate,
             "learning/explained variance": explained_variance,

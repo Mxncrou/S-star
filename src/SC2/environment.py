@@ -1,9 +1,9 @@
 import asyncio
-from collections import deque
 from pathlib import Path
 
 import numpy as np
 import torch
+from loguru import logger
 from s2clientprotocol import raw_pb2 as r_pb
 from s2clientprotocol import sc2api_pb2 as sc_pb
 from sc2.client import Client
@@ -18,34 +18,11 @@ from torchrl.data import Binary, Bounded, Categorical, Composite, Unbounded
 from torchrl.envs import EnvBase
 
 from sc2 import maps
+from src.SC2.utils import minimize, reachable
+
+logger.remove()
 
 ACTIONS = [0, 3665, 3794, 3674]  # none, stop, move, attack
-
-
-def reachable(pathing):
-    # Keep real pathable region, sometimes the map editor make a region unreachable pathable
-    # Placeholder code made by Claude Code.
-    height, width = pathing.shape
-    labels, sizes = np.zeros(pathing.shape, int), [0]
-
-    for start in zip(*np.nonzero(pathing)):
-        if labels[start]:
-            continue
-
-        sizes.append(0)
-        label          = len(sizes) - 1
-        labels[start]  = label
-        queue          = deque([start])
-
-        while queue:
-            y, x = queue.popleft()
-            sizes[label] += 1
-            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-                if 0 <= ny < height and 0 <= nx < width and pathing[ny, nx] and not labels[ny, nx]:
-                    labels[ny, nx] = label
-                    queue.append((ny, nx))
-
-    return (labels == np.argmax(sizes)).astype(pathing.dtype)
 
 
 class SC2Env(EnvBase):
@@ -112,6 +89,10 @@ class SC2Env(EnvBase):
         game_info    = self.loop.run_until_complete(self.clients[0].get_game_info())
         self.pathing = reachable(game_info.pathing_grid.data_numpy) # [height, width], 1 where ground units can walk and get to
         self.height  = game_info.terrain_height.data_numpy        # [height, width], 0-255
+
+        # Minimize the windows as rendering them cost performance (I am on laptop saddly)
+        for p in self.process:
+            minimize(p._process.pid)
 
     def _reset(self, tensordict=None):
 

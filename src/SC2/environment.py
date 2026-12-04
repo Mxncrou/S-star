@@ -1,4 +1,5 @@
 import asyncio
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,32 @@ from sc2.protocol import ProtocolError
 from sc2.sc2process import SC2Process
 
 from sc2 import maps
+
+
+def reachable(pathing):
+    # Keep real pathable region, sometimes the map editor make a region unreachable pathable
+    # Placeholder code made by Claude Code.
+    height, width = pathing.shape
+    labels, sizes = np.zeros(pathing.shape, int), [0]
+
+    for start in zip(*np.nonzero(pathing)):
+        if labels[start]:
+            continue
+
+        sizes.append(0)
+        label          = len(sizes) - 1
+        labels[start]  = label
+        queue          = deque([start])
+
+        while queue:
+            y, x = queue.popleft()
+            sizes[label] += 1
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= ny < height and 0 <= nx < width and pathing[ny, nx] and not labels[ny, nx]:
+                    labels[ny, nx] = label
+                    queue.append((ny, nx))
+
+    return (labels == np.argmax(sizes)).astype(pathing.dtype)
 
 
 class SC2Env:
@@ -49,7 +76,7 @@ class SC2Env:
         # Below some info we get now because they won't change
         # The map itself
         game_info    = self.loop.run_until_complete(self.clients[0].get_game_info())
-        self.pathing = game_info.pathing_grid.data_numpy          # [height, width], 1 where ground units can walk
+        self.pathing = reachable(game_info.pathing_grid.data_numpy) # [height, width], 1 where ground units can walk and get to
         self.height  = game_info.terrain_height.data_numpy        # [height, width], 0-255
 
     def reset(self):

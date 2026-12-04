@@ -34,9 +34,6 @@ class GammaStar(nn.Module):
         self.latent_map_height = 7
         self.latent_map_width  = 9
 
-        # Actions
-        self.register_buffer("actions_ids", torch.tensor([0, 3665, 3794, 3674]))
-
         # -------------------------      The model      -------------------------
         
         # Variables
@@ -69,7 +66,7 @@ class GammaStar(nn.Module):
         value_init  = lambda m: (nn.init.orthogonal_(m.weight, gain=1.0),  nn.init.zeros_(m.bias))
 
         self.action_head            = nn.Linear(self.d3, self.n_action).apply(policy_init)
-        self.action_embedding       = nn.Embedding(4096, self.action_embedding_shape)
+        self.action_embedding       = nn.Embedding(self.n_action, self.action_embedding_shape)
         self.value_head             = nn.Linear(self.d3, 1).apply(value_init)
 
         self.selection_head_prepare = MLP(self.selection_head_input, self.d4, self.d4)
@@ -180,7 +177,6 @@ class GammaStar(nn.Module):
         action_policy = Categorical(logits=self.action_head(h_1))
         if action is None:
             action = action_policy.sample() if not deterministic else action_policy.probs.argmax(-1)
-        action          = self.actions_ids[action]
         embedded_action = self.action_embedding(action)
 
         # Pick our units
@@ -279,10 +275,6 @@ class GammaStar(nn.Module):
 
         A = (A - A.mean()) / (A.std(correction=0) + 1e-8)
 
-        # The buffer stores ability ids but the action head works on indices
-        # So we get the indice from the action id
-        action_index = (action[..., None] == self.actions_ids).long().argmax(-1)
-
         for _ in range(self.epochs):
             for i in torch.randperm(len(action), device=self.device).chunk(self.minibatches):
 
@@ -298,15 +290,15 @@ class GammaStar(nn.Module):
                                    "team"     : team[i, t],
                                    "adversary": adversary[i, t]}
                     
-                    new_action_policy, new_selection_policy, new_target_policy, new_position_policy, *_, v, h, c = self(observation, h, c, action_index[i, t])
-                    old_action, old_selection, old_targets, old_position = action_index[i, t], selection[i, t], target[i, t], position[i, t]
+                    new_action_policy, new_selection_policy, new_target_policy, new_position_policy, *_, v, h, c = self(observation, h, c, action[i, t])
+                    old_action, old_selection, old_targets, old_position = action[i, t], selection[i, t], target[i, t], position[i, t]
 
                     # Booleans to mask heads
                     act    = old_action > 0
                     acts.append(act)
-                    move   = action[i, t] == 3794
+                    move   = action[i, t] == 2
                     moves.append(move)
-                    attack = action[i, t] == 3674
+                    attack = action[i, t] == 3
                     attacks.append(attack)
 
                     # Self explanatory code, get the log_prob of past action under new policy, get entropy and new value

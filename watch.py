@@ -17,7 +17,7 @@ def main():
     horizon = 1600
     device  = "cuda" if torch.cuda.is_available() else "cpu"
 
-    env    = SC2Env(realtime=True)
+    env    = SC2Env()
     model  = GammaStar(n_steps, horizon, device).to(device)
     
     model.load_state_dict(torch.load("runs/Dec03_23-27-30_Windows/gammastar.pt", map_location=device))
@@ -26,10 +26,11 @@ def main():
     try:
         env.launch()
         observation = stack(env.reset())
+        round = 0
 
         h_0, c_0    = torch.zeros(2, model.d3, device=device), torch.zeros(2, model.d3, device=device)
         
-        for _ in range(2688 * 5):
+        while round < 5:
 
             with torch.no_grad():
                 inputs   = {key: torch.as_tensor(value, device=device) for key, value in observation.items()}
@@ -42,10 +43,13 @@ def main():
             if done:
                 observation = stack(env.reset())
                 h_0, c_0    = torch.zeros_like(h_0), torch.zeros_like(c_0)
+                round += 1
 
             else:
                 observation = stack(next_observation)
                 h_0, c_0    = h_1, c_1
+
+        env.save_replay("replays/gammastar.SC2Replay")
 
     finally:
         env.close()

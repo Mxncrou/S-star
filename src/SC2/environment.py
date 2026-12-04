@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import numpy as np
 from s2clientprotocol import raw_pb2 as r_pb
@@ -17,10 +18,9 @@ from sc2 import maps
 class SC2Env:
     # Handle a game of two ai (two client) for self play in one map
 
-    def __init__(self, realtime = False, n_units = 19, game_length=2688):
+    def __init__(self, n_units = 19, game_length=2688):
 
         # Game's loop
-        self.realtime = realtime
         self.loop     = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
 
@@ -31,7 +31,7 @@ class SC2Env:
     def launch(self):
 
         # Create the two game process and controllers
-        self.process     = [SC2Process(), SC2Process()]
+        self.process     = [SC2Process(resolution=(64, 48)), SC2Process(resolution=(64, 48))]
         self.controllers = self.loop.run_until_complete(asyncio.gather(*(p.__aenter__() for p in self.process)))
 
         # Ports
@@ -39,7 +39,7 @@ class SC2Env:
 
         # The host creates the game: map, and two player slots
         players = [Bot(Race.Random, None), Bot(Race.Random, None)]
-        self.loop.run_until_complete(self.controllers[0].create_game(maps.get("BotMicroArena_6"), players, realtime=self.realtime))
+        self.loop.run_until_complete(self.controllers[0].create_game(maps.get("BotMicroArena_6"), players, realtime=False))
 
         # One client per process, both join the game
         self.clients    = [Client(c._ws) for c in self.controllers]
@@ -60,12 +60,8 @@ class SC2Env:
             # We wait 16 ticks so everything spawn correctly
             self.loop.run_until_complete(self.clients[0].chat_send("reset", team_only=False))
 
-            if not self.realtime:
-                self.loop.run_until_complete(asyncio.gather(*(c.step(16) for c in self.clients)))
-                answers = self.loop.run_until_complete(asyncio.gather(*(c.observation() for c in self.clients)))
-            else:
-                now     = self.loop.run_until_complete(self.clients[0].observation()).observation.observation.game_loop
-                answers = self.loop.run_until_complete(asyncio.gather(*(c.observation(now + 16) for c in self.clients)))
+            self.loop.run_until_complete(asyncio.gather(*(c.step(16) for c in self.clients)))
+            answers = self.loop.run_until_complete(asyncio.gather(*(c.observation() for c in self.clients)))
 
             # Then we get ordered tags for player 1 and 2
             # This will help making a fixed table fo observations
@@ -120,13 +116,9 @@ class SC2Env:
                 self.loop.run_until_complete(asyncio.gather(*sends))
 
             # Advance the game of n ticks after the orders, then collect the observation
-            if not self.realtime:
-                self.loop.run_until_complete(asyncio.gather(*(c.step(n) for c in self.clients)))
-                answers = self.loop.run_until_complete(asyncio.gather(*(c.observation() for c in self.clients)))
-            else:
-                now     = self.loop.run_until_complete(self.clients[0].observation()).observation.observation.game_loop
-                answers = self.loop.run_until_complete(asyncio.gather(*(c.observation(now + n) for c in self.clients)))
-
+            self.loop.run_until_complete(asyncio.gather(*(c.step(n) for c in self.clients)))
+            answers = self.loop.run_until_complete(asyncio.gather(*(c.observation() for c in self.clients)))
+        
             seen = {pid: answer.observation.observation for pid, answer in zip(self.player_ids, answers)}
 
         except ProtocolError:
@@ -185,3 +177,7 @@ class SC2Env:
     def close(self):
         self.loop.run_until_complete(asyncio.gather(*(p.__aexit__() for p in self.process)))
         self.portconfig.clean()
+
+    def save_replay(self, path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.loop.run_until_complete(self.clients[0].save_replay(path))

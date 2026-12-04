@@ -123,7 +123,7 @@ class SC2Env(EnvBase):
             self.launch()
             return self._reset()
 
-    def _step(self, actions, n=8):
+    def _step(self, actions, n=4):
         try:
 
             # Send orders

@@ -7,4 +7,5 @@ dependencies = [
     "torch",
     "tensorboard",
     "tqdm",
+    "torchrl",
 ]

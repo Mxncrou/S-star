@@ -204,6 +204,9 @@ class GammaStar(nn.Module):
         next_values = torch.cat([values[1:], last_value[None]]) # Shift values by one to get the next one, last one was computed
         rewards     = data["reward"]
         done        = data["done"]
+        terminated  = data["terminated"]
+        truncated   = done & ~terminated
+        next_values = torch.where(truncated, values, next_values)
 
         # metrics will be used to construct diagrams
         metrics = {
@@ -219,7 +222,7 @@ class GammaStar(nn.Module):
             }
 
         # Delta is directly computed into A
-        A = rewards + self.gamma * next_values * ~done - values
+        A = rewards + self.gamma * next_values * ~terminated - values
         for t in reversed(range(self.horizon - 1)):
             A[t] += self.gamma * self.lam * A[t + 1] * ~done[t]
 

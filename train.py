@@ -46,15 +46,16 @@ def main():
             done = transition["next", "done"].reshape(-1)
 
             model.store(**observation.select("tick", "map", "team", "adversary").reshape(-1),
-                        h_0=h_0.cpu(),
-                        c_0=c_0.cpu(),
-                        action=action.cpu(),
-                        selection=selection.cpu(),
-                        target=target.cpu(),
-                        position=position.cpu(),
-                        log_prob=log_prob.cpu(),value=value.cpu(),                        
-                        reward=transition["next", "reward"].reshape(-1),
-                        done=done)
+                        h_0        = h_0.cpu(),
+                        c_0        = c_0.cpu(),
+                        action     = action.cpu(),
+                        selection  = selection.cpu(),
+                        target     = target.cpu(),
+                        position   = position.cpu(),
+                        log_prob   = log_prob.cpu(),value=value.cpu(),                        
+                        reward     = transition["next", "reward"].reshape(-1),
+                        done       = done,
+                        terminated = transition["next"]["terminated"].reshape(-1))
 
             # Reset memory on envs that restarted
             keep        = (~done).to(device)[:, None]

@@ -111,10 +111,10 @@ class SC2Env(EnvBase):
             self.tags = {pid: (t + [0] * self.n_units)[:self.n_units] for pid, t in self.tags.items()}
 
             # Get the starting tick, reset rewards and return the first observation
-            self.start   = answers[0].observation.observation.game_loop
-            self.rewards = {1: 0, 2: 0}
-            self.phi     = {1: 0, 2: 0}
-            self.army0   = None # Set on the first step
+            self.start = answers[0].observation.observation.game_loop
+            self.S     = 0
+            self.phi   = 0
+            self.A0    = None # Set on the first step
 
             return self._step(None, 1).exclude("reward")
 
@@ -123,7 +123,7 @@ class SC2Env(EnvBase):
             self.launch()
             return self._reset()
 
-    def _step(self, actions, n=4):
+    def _step(self, actions, n=8):
         try:
 
             # Send orders
@@ -180,43 +180,39 @@ class SC2Env(EnvBase):
         K     = 0.5   # Shaping weight
 
         # Each player's own units still alive, its pylon, and its army strength (health + shield)
-        own    = {pid: [u for u in seen[pid].raw_data.units if u.tag in self.tags[pid]] for pid in (1, 2)}
-        pylons = {pid: [u for u in own[pid] if u.unit_type == PYLON] for pid in (1, 2)}
-        army   = {pid: sum(u.health + u.shield for u in own[pid] if u.unit_type != PYLON) for pid in (1, 2)}
+        own = {pid: [u for u in seen[pid].raw_data.units if u.tag in self.tags[pid]] for pid in (1, 2)}
+        P   = {pid: sum(u.health + u.shield for u in own[pid] if u.unit_type == PYLON) for pid in (1, 2)}
+        A   = {pid: sum(u.health + u.shield for u in own[pid] if u.unit_type != PYLON) for pid in (1, 2)}
 
-        # Is the game done?
-        done   = not pylons[1] or not pylons[2] or seen[1].game_loop - self.start >= self.game_length
+        # Is the game done? The cases below are deafeat, timeout is end without win, so defeat.
+        done = P[1] == 0 or P[2] == 0 or seen[1].game_loop - self.start >= self.game_length
 
-        # Main reward, pylon damage taken plus 50 if destroyed
-        lost   = {pid: 500 - sum(u.health + u.shield for u in pylons[pid]) + 50 * (not pylons[pid]) for pid in (1, 2)}
+        # Damage taken, score and potential, all seen from player 1
+        # We will negate this for player 2 as the reward is symmetric
+        dmg = {pid: 500 - P[pid] + 50 * (P[pid] == 0) for pid in (1, 2)}
+        S   = dmg[2] - dmg[1]
 
-        # Army potential (normalised share of the army still alive)
-        # (phi_1 = -phi_2) and 0 at the start of the episode
-        if self.army0 is None:
-            self.army0 = {pid: max(army[pid], 1) for pid in (1, 2)}
-        phi = {pid: K * (army[pid] / self.army0[pid] - army[3 - pid] / self.army0[3 - pid]) for pid in (1, 2)}
+        # A0 (initial army strength) and phi for player 1.
+        if self.A0 is None:
+            self.A0 = {pid: max(A[pid], 1) for pid in (1, 2)}
+        phi = K * (A[1] / self.A0[1] - A[2] / self.A0[2])
 
-        reward = []
-        for pid in (1, 2):
-            # Zero sum reward on pylon damage and destruction
-            score = lost[3 - pid] - lost[pid]
-
-            # Plus potential based shaping which is gamma * phi(s') - phi(s), with phi(terminal) = 0
-            reward.append([(score - self.rewards[pid]) / 100 + GAMMA * phi[pid] * (not done) - self.phi[pid]])
-            self.rewards[pid] = score
-        self.phi = phi
+        # Reward of player 2 is the opposite of player 1 reward
+        r                = (S - self.S) / 100 + GAMMA * phi * (not done) - self.phi
+        self.S, self.phi = S, phi
+        reward           = [[r], [-r]]
 
         # Observations, one row per player
         row = lambda u: [u.unit_type, u.pos.x, u.pos.y, u.pos.z, u.facing, u.radius, u.health, u.health_max, u.shield, u.shield_max, u.weapon_cooldown]
 
         tick, map, team, adversary = [], [], [], []
         for pid in (1, 2):
-            o     = seen[pid]
-            units = {u.tag: u for u in o.raw_data.units}
+            obs   = seen[pid]
+            units = {u.tag: u for u in obs.raw_data.units}
 
-            tick.append([o.game_loop - self.start])
-            map.append(np.stack([self.pathing, self.height / 255, PixelMap(o.raw_data.map_state.visibility).data_numpy / 2]))
-            #                                                                                                          ^ Default SC2 is 0, 1, 2 for unknown, visited, in vision. /2 normalise it 0-1.
+            tick.append([obs.game_loop - self.start])
+            map.append(np.stack([self.pathing, self.height / 255, PixelMap(obs.raw_data.map_state.visibility).data_numpy / 2]))
+            #                                                                                                            ^ Default SC2 is 0, 1, 2 for unknown, visited, in vision. /2 normalise it 0-1.
             team.append([row(units[t]) if t in units else [0] * 11 for t in self.tags[pid]])
             adversary.append([row(units[t]) if t in units else [0] * 11 for t in self.tags[3 - pid]])
 

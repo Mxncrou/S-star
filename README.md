@@ -17,3 +17,5 @@ The environment focus on [SC2 AI arena](https://aiarena.net/)'s micro management
 | BotMicroArena_6 | PlateauMicro_2 |
 |-----------------|-----------------|
 | <img src="demo/maps/BotMicroArena_6_agent.png"> | <img src="demo/maps/PlateauMicro_2_agent.png"> |
+
+>ps: the MARL part will be implemented later. The goal is to be able to play in the micro management ladder, where bot control every units every ticks of play. For now, I stick to every 8 ticks and a centralised network to test architecture, among other things.
